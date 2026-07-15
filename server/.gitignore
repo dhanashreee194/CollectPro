@@ -1,0 +1,12 @@
+
+
+/src/generated/prisma
+node_modules
+dist
+client/node_modules
+server/node_modules
+.env
+client/dist
+server/dist
+.vscode
+.DS_Store
