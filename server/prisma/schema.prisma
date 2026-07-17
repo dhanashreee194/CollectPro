@@ -12,6 +12,18 @@ enum MemberType {
   GUEST
 }
 
+enum MemberStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  CARD
+  CHEQUE
+}
+
 enum UserRole {
   ADMIN
   STAFF
@@ -24,38 +36,59 @@ model User {
   password  String
   role      UserRole @default(ADMIN)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model BusinessCategory {
-  id        String   @id @default(cuid())
-  name      String   @unique
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  members   Member[]
+  members Member[]
 }
 
 model Member {
-  id          String      @id @default(cuid())
+  id          String       @id @default(cuid())
   name        String
-  mobile      String      @unique
+  mobile      String       @unique
   memberType  MemberType
+  joiningDate DateTime     @default(now())
+  address     String?
+  notes       String?
+  status      MemberStatus @default(ACTIVE)
 
-  categoryId  String
-  category    BusinessCategory @relation(fields: [categoryId], references: [id])
+  categoryId String
+  category   BusinessCategory @relation(fields: [categoryId], references: [id])
 
-  payments    Payment[]
+  payments Payment[]
 
-  createdAt   DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@index([memberType])
+  @@index([status])
+  @@index([categoryId])
 }
 
 model Payment {
-  id          String   @id @default(cuid())
-  amount      Decimal  @db.Decimal(10,2)
-  paymentDate DateTime @default(now())
-  remarks     String?
+  id              String      @id @default(cuid())
+  amount          Decimal     @db.Decimal(10, 2)
+  paymentDate     DateTime    @default(now())
+  paymentMode     PaymentMode @default(CASH)
+  referenceNumber String?
+  notes           String?
 
-  memberId    String
-  member      Member @relation(fields: [memberId], references: [id])
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
-  createdAt   DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([memberId])
+  @@index([paymentDate])
+  @@index([paymentMode])
 }

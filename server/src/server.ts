@@ -1,6 +1,7 @@
+import "dotenv/config";
 import app from "./app";
 
-const PORT = 5000;
+const PORT = Number(process.env.PORT) || 5000;
 
 console.log("Starting server...");
 
