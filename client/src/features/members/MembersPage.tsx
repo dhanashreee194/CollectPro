@@ -1,31 +1,38 @@
 import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Link, useSearchParams } from "react-router-dom";
+import { Eye, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { ConfirmDialog, Dialog } from "../../components/ui/Dialog";
 import { DataTable, Pagination, type Column } from "../../components/ui/DataTable";
-import { SearchBox } from "../../components/ui/Feedback";
+import { QueryErrorState, SearchBox } from "../../components/ui/Feedback";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import {
   useCreateMember,
   useDeleteMember,
-  useMember,
   useMembers,
+  useRestoreMember,
   useUpdateMember,
 } from "../../hooks/useMembers";
 import { useCategories } from "../../hooks/useCategories";
-import { formatDate } from "../../lib/utils";
+import { can } from "../../lib/permissions";
+import { useAuth } from "../auth/AuthContext";
+import { formatDate, getApiErrorMessage } from "../../lib/utils";
 import type { Member, MemberStatus, MemberType } from "../../types";
-import axios from "axios";
 
 const memberSchema = z.object({
   name: z.string().min(1, "Name is required"),
-  mobile: z.string().min(10, "Enter a valid mobile number").max(15),
+  mobile: z
+    .string()
+    .min(10, "Enter a valid mobile number")
+    .max(15)
+    .regex(/^[0-9+\-\s]+$/, "Mobile contains invalid characters"),
   categoryId: z.string().min(1, "Category is required"),
   memberType: z.enum(["MEMBER", "GUEST"]),
   joiningDate: z.string().min(1, "Joining date is required"),
@@ -46,15 +53,6 @@ const statusOptions = [
   { label: "Inactive", value: "INACTIVE" },
 ];
 
-function getErrorMessage(error: unknown) {
-  if (axios.isAxiosError(error)) {
-    const message = error.response?.data?.message;
-    if (typeof message === "string") return message;
-  }
-  if (error instanceof Error) return error.message;
-  return "Something went wrong";
-}
-
 function statusVariant(status: MemberStatus) {
   return status === "ACTIVE" ? "success" : "neutral";
 }
@@ -69,16 +67,28 @@ function toDateInput(value?: string | null) {
 }
 
 export default function MembersPage() {
+  const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [memberType, setMemberType] = useState<MemberType | "">("");
-  const [categoryId, setCategoryId] = useState("");
+  const categoryFromUrl = searchParams.get("categoryId") ?? "";
+  const [categoryIdState, setCategoryId] = useState(categoryFromUrl);
+  const categoryId = categoryFromUrl || categoryIdState;
   const [status, setStatus] = useState<MemberStatus | "">("");
+  const [showDeleted, setShowDeleted] = useState(false);
   const [page, setPage] = useState(1);
+  const [sortKey, setSortKey] = useState("createdAt");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [formOpen, setFormOpen] = useState(false);
-  const [viewId, setViewId] = useState<string | null>(null);
   const [editMember, setEditMember] = useState<Member | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Member | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const openFromQuery = searchParams.get("action") === "create";
+  const isFormOpen = formOpen || openFromQuery;
+  const sort = sortDir === "desc" ? `${sortKey}_desc` : sortKey;
+  const canRestore = can(user?.role, "members:restore");
+  const canDelete = can(user?.role, "members:delete");
 
   const filters = useMemo(
     () => ({
@@ -88,16 +98,18 @@ export default function MembersPage() {
       status,
       page,
       limit: 10,
+      sort,
+      includeDeleted: showDeleted || undefined,
     }),
-    [search, memberType, categoryId, status, page]
+    [search, memberType, categoryId, status, page, sort, showDeleted]
   );
 
-  const { data, isLoading } = useMembers(filters);
+  const { data, isLoading, isError, refetch } = useMembers(filters);
   const { data: categories = [] } = useCategories(true);
-  const { data: viewedMember, isLoading: viewLoading } = useMember(viewId);
   const createMember = useCreateMember();
   const updateMember = useUpdateMember();
   const deleteMember = useDeleteMember();
+  const restoreMember = useRestoreMember();
 
   const categoryOptions = categories.map((c) => ({ label: c.name, value: c.id }));
 
@@ -105,6 +117,7 @@ export default function MembersPage() {
     register,
     handleSubmit,
     reset,
+    control,
     formState: { errors },
   } = useForm<MemberFormValues>({
     resolver: zodResolver(memberSchema),
@@ -132,7 +145,7 @@ export default function MembersPage() {
         notes: editMember.notes ?? "",
         status: editMember.status,
       });
-    } else if (formOpen) {
+    } else if (isFormOpen) {
       reset({
         name: "",
         mobile: "",
@@ -144,7 +157,7 @@ export default function MembersPage() {
         status: "ACTIVE",
       });
     }
-  }, [editMember, formOpen, categories, reset]);
+  }, [editMember, isFormOpen, categories, reset]);
 
   const openCreate = () => {
     setEditMember(null);
@@ -162,6 +175,21 @@ export default function MembersPage() {
     setFormOpen(false);
     setEditMember(null);
     setFormError(null);
+    if (openFromQuery) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("action");
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  const handleSort = (key: string) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir("asc");
+    }
+    setPage(1);
   };
 
   const onSubmit = handleSubmit(async (values) => {
@@ -174,22 +202,36 @@ export default function MembersPage() {
       };
       if (editMember) {
         await updateMember.mutateAsync({ id: editMember.id, payload });
+        toast.success("Member updated successfully");
       } else {
         await createMember.mutateAsync(payload);
+        toast.success("Member created successfully");
       }
       closeForm();
     } catch (error) {
-      setFormError(getErrorMessage(error));
+      const message = getApiErrorMessage(error);
+      setFormError(message);
+      toast.error(message);
     }
   });
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      await deleteMember.mutateAsync(deleteTarget.id);
+      const result = await deleteMember.mutateAsync(deleteTarget.id);
       setDeleteTarget(null);
+      toast.success(result.message || "Member removed");
     } catch (error) {
-      setFormError(getErrorMessage(error));
+      toast.error(getApiErrorMessage(error));
+    }
+  };
+
+  const handleRestore = async (member: Member) => {
+    try {
+      const result = await restoreMember.mutateAsync(member.id);
+      toast.success(result.message || "Member restored");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
     }
   };
 
@@ -197,6 +239,7 @@ export default function MembersPage() {
     {
       key: "name",
       header: "Name",
+      sortable: true,
       render: (row) => (
         <div>
           <p className="font-medium text-slate-900">{row.name}</p>
@@ -204,7 +247,12 @@ export default function MembersPage() {
         </div>
       ),
     },
-    { key: "mobile", header: "Mobile", render: (row) => row.mobile },
+    {
+      key: "mobile",
+      header: "Mobile",
+      sortable: true,
+      render: (row) => row.mobile,
+    },
     {
       key: "category",
       header: "Category",
@@ -213,6 +261,7 @@ export default function MembersPage() {
     {
       key: "memberType",
       header: "Type",
+      sortable: true,
       render: (row) => (
         <Badge variant={typeVariant(row.memberType)}>
           {row.memberType === "MEMBER" ? "Member" : "Guest"}
@@ -222,6 +271,7 @@ export default function MembersPage() {
     {
       key: "status",
       header: "Status",
+      sortable: true,
       render: (row) => (
         <Badge variant={statusVariant(row.status)}>
           {row.status === "ACTIVE" ? "Active" : "Inactive"}
@@ -229,9 +279,15 @@ export default function MembersPage() {
       ),
     },
     {
-      key: "joiningDate",
-      header: "Joining Date",
-      render: (row) => formatDate(row.joiningDate),
+      key: "lastPaymentDate",
+      header: "Last Paid",
+      render: (row) => formatDate(row.lastPaymentDate),
+    },
+    {
+      key: "createdAt",
+      header: "Created",
+      sortable: true,
+      render: (row) => formatDate(row.createdAt),
     },
     {
       key: "actions",
@@ -239,30 +295,44 @@ export default function MembersPage() {
       className: "w-32",
       render: (row) => (
         <div className="flex gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="View member"
-            onClick={() => setViewId(row.id)}
-          >
-            <Eye className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Edit member"
-            onClick={() => openEdit(row)}
-          >
-            <Pencil className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Delete member"
-            onClick={() => setDeleteTarget(row)}
-          >
-            <Trash2 className="h-4 w-4 text-red-500" />
-          </Button>
+          <Link to={`/members/${row.id}`}>
+            <Button variant="ghost" size="sm" aria-label="View member">
+              <Eye className="h-4 w-4" />
+            </Button>
+          </Link>
+          {!row.deletedAt && (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Edit member"
+              onClick={() => openEdit(row)}
+            >
+              <Pencil className="h-4 w-4" />
+            </Button>
+          )}
+          {row.deletedAt && canRestore ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Restore member"
+              loading={restoreMember.isPending}
+              onClick={() => void handleRestore(row)}
+            >
+              <RotateCcw className="h-4 w-4 text-emerald-600" />
+            </Button>
+          ) : (
+            canDelete &&
+            !row.deletedAt && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Delete member"
+                onClick={() => setDeleteTarget(row)}
+              >
+                <Trash2 className="h-4 w-4 text-red-500" />
+              </Button>
+            )
+          )}
         </div>
       ),
     },
@@ -272,73 +342,103 @@ export default function MembersPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Members</h2>
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+            Members
+          </h2>
           <p className="mt-1 text-sm text-slate-500">
             Manage members and guests across business categories.
           </p>
         </div>
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          Add Member
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {canRestore && (
+            <Button
+              variant={showDeleted ? "primary" : "outline"}
+              onClick={() => {
+                setShowDeleted((v) => !v);
+                setPage(1);
+              }}
+            >
+              {showDeleted ? "Showing deleted" : "Show deleted"}
+            </Button>
+          )}
+          <Button onClick={openCreate} disabled={showDeleted}>
+            <Plus className="h-4 w-4" />
+            Add Member
+          </Button>
+        </div>
       </div>
 
       <Card>
-        <div className="mb-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <SearchBox
-            value={search}
-            onChange={(v) => {
-              setSearch(v);
-              setPage(1);
-            }}
-            placeholder="Search by name or mobile..."
-          />
-          <Select
-            options={[{ label: "All types", value: "" }, ...memberTypeOptions]}
-            value={memberType}
-            onChange={(e) => {
-              setMemberType(e.target.value as MemberType | "");
-              setPage(1);
-            }}
-          />
-          <Select
-            options={[{ label: "All categories", value: "" }, ...categoryOptions]}
-            value={categoryId}
-            onChange={(e) => {
-              setCategoryId(e.target.value);
-              setPage(1);
-            }}
-          />
-          <Select
-            options={[{ label: "All statuses", value: "" }, ...statusOptions]}
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as MemberStatus | "");
-              setPage(1);
-            }}
-          />
-        </div>
+        {isError ? (
+          <QueryErrorState onRetry={() => void refetch()} />
+        ) : (
+          <>
+            <div className="mb-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <SearchBox
+                value={search}
+                onChange={(v) => {
+                  setSearch(v);
+                  setPage(1);
+                }}
+                placeholder="Search by name or mobile..."
+              />
+              <Select
+                aria-label="Filter by member type"
+                options={[{ label: "All types", value: "" }, ...memberTypeOptions]}
+                value={memberType}
+                onChange={(e) => {
+                  setMemberType(e.target.value as MemberType | "");
+                  setPage(1);
+                }}
+              />
+              <Select
+                aria-label="Filter by category"
+                options={[
+                  { label: "All categories", value: "" },
+                  ...categoryOptions,
+                ]}
+                value={categoryId}
+                onChange={(e) => {
+                  setCategoryId(e.target.value);
+                  setPage(1);
+                }}
+              />
+              <Select
+                aria-label="Filter by status"
+                options={[{ label: "All statuses", value: "" }, ...statusOptions]}
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value as MemberStatus | "");
+                  setPage(1);
+                }}
+              />
+            </div>
 
-        <DataTable
-          columns={columns}
-          data={data?.data ?? []}
-          loading={isLoading}
-          rowKey={(row) => row.id}
-          emptyTitle="No members found"
-          emptyDescription="Try adjusting filters or add a new member."
-        />
+            <DataTable
+              columns={columns}
+              data={data?.data ?? []}
+              loading={isLoading}
+              rowKey={(row) => row.id}
+              emptyTitle="No members found"
+              emptyDescription="Try adjusting filters or add a new member."
+              sortKey={sortKey}
+              sortDir={sortDir}
+              onSortChange={handleSort}
+            />
 
-        {data?.pagination && (
-          <Pagination
-            page={data.pagination.page}
-            totalPages={data.pagination.totalPages}
-            onPageChange={setPage}
-          />
+            {data?.pagination && (
+              <Pagination
+                page={data.pagination.page}
+                totalPages={data.pagination.totalPages}
+                onPageChange={setPage}
+              />
+            )}
+          </>
         )}
       </Card>
 
       <Dialog
-        open={formOpen}
+        open={isFormOpen}
         title={editMember ? "Edit Member" : "Add Member"}
         onClose={closeForm}
         size="lg"
@@ -360,17 +460,11 @@ export default function MembersPage() {
           <Input label="Name" error={errors.name?.message} {...register("name")} />
           <Input label="Mobile" error={errors.mobile?.message} {...register("mobile")} />
           <Select
-            label="Category"
+            label="Business Category"
             options={categoryOptions}
             placeholder="Select category"
             error={errors.categoryId?.message}
             {...register("categoryId")}
-          />
-          <Select
-            label="Member Type"
-            options={memberTypeOptions}
-            error={errors.memberType?.message}
-            {...register("memberType")}
           />
           <Input
             label="Joining Date"
@@ -378,8 +472,39 @@ export default function MembersPage() {
             error={errors.joiningDate?.message}
             {...register("joiningDate")}
           />
+
+          <div className="sm:col-span-2">
+            <p className="mb-2 text-sm font-medium text-slate-700">Member Type</p>
+            <Controller
+              name="memberType"
+              control={control}
+              render={({ field }) => (
+                <div className="flex flex-wrap gap-4">
+                  {memberTypeOptions.map((option) => (
+                    <label
+                      key={option.value}
+                      className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-50"
+                    >
+                      <input
+                        type="radio"
+                        value={option.value}
+                        checked={field.value === option.value}
+                        onChange={() => field.onChange(option.value)}
+                        className="accent-emerald-600"
+                      />
+                      {option.label}
+                    </label>
+                  ))}
+                </div>
+              )}
+            />
+            {errors.memberType && (
+              <p className="mt-1 text-sm text-red-600">{errors.memberType.message}</p>
+            )}
+          </div>
+
           <Select
-            label="Status"
+            label="Active Status"
             options={statusOptions}
             error={errors.status?.message}
             {...register("status")}
@@ -401,86 +526,14 @@ export default function MembersPage() {
         </form>
       </Dialog>
 
-      <Dialog
-        open={Boolean(viewId)}
-        title="Member Details"
-        onClose={() => setViewId(null)}
-        size="lg"
-      >
-        {viewLoading ? (
-          <p className="text-sm text-slate-500">Loading...</p>
-        ) : viewedMember ? (
-          <div className="space-y-4 text-sm">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="text-slate-500">Name</p>
-                <p className="font-medium text-slate-900">{viewedMember.name}</p>
-              </div>
-              <div>
-                <p className="text-slate-500">Mobile</p>
-                <p className="font-medium text-slate-900">{viewedMember.mobile}</p>
-              </div>
-              <div>
-                <p className="text-slate-500">Category</p>
-                <p className="font-medium text-slate-900">{viewedMember.category.name}</p>
-              </div>
-              <div>
-                <p className="text-slate-500">Type</p>
-                <Badge variant={typeVariant(viewedMember.memberType)}>
-                  {viewedMember.memberType}
-                </Badge>
-              </div>
-              <div>
-                <p className="text-slate-500">Status</p>
-                <Badge variant={statusVariant(viewedMember.status)}>
-                  {viewedMember.status}
-                </Badge>
-              </div>
-              <div>
-                <p className="text-slate-500">Joining Date</p>
-                <p className="font-medium text-slate-900">
-                  {formatDate(viewedMember.joiningDate)}
-                </p>
-              </div>
-            </div>
-            {viewedMember.address && (
-              <div>
-                <p className="text-slate-500">Address</p>
-                <p className="text-slate-900">{viewedMember.address}</p>
-              </div>
-            )}
-            {viewedMember.notes && (
-              <div>
-                <p className="text-slate-500">Notes</p>
-                <p className="text-slate-900">{viewedMember.notes}</p>
-              </div>
-            )}
-            {viewedMember.payments.length > 0 && (
-              <div>
-                <p className="mb-2 font-medium text-slate-900">Recent Payments</p>
-                <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
-                  {viewedMember.payments.map((payment) => (
-                    <li
-                      key={payment.id}
-                      className="flex items-center justify-between px-4 py-2.5"
-                    >
-                      <span className="text-slate-600">{formatDate(payment.paymentDate)}</span>
-                      <span className="font-medium text-slate-900">
-                        ₹{payment.amount.toLocaleString("en-IN")}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        ) : null}
-      </Dialog>
-
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Delete Member"
-        message={`Are you sure you want to delete ${deleteTarget?.name}? This will also remove their payment records.`}
+        title="Remove Member"
+        message={
+          deleteTarget
+            ? `Soft-delete ${deleteTarget.name}? Payment history is preserved and the member can be restored later.`
+            : ""
+        }
         loading={deleteMember.isPending}
         onConfirm={() => void handleDelete()}
         onClose={() => setDeleteTarget(null)}

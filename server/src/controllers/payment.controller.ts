@@ -4,6 +4,7 @@ import {
   deletePayment,
   getPaymentById,
   listPayments,
+  listPaymentsByMember,
   updatePayment,
 } from "../services/payment.service";
 import { paramId } from "../utils/params";
@@ -15,6 +16,22 @@ export const getAll = async (
 ) => {
   try {
     const data = await listPayments(req.query as Record<string, string>);
+    res.json(data);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getByMember = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const data = await listPaymentsByMember(
+      paramId(req, "memberId"),
+      req.query as Record<string, string>
+    );
     res.json(data);
   } catch (error) {
     next(error);

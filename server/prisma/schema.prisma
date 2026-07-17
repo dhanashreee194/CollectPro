@@ -29,14 +29,25 @@ enum UserRole {
   STAFF
 }
 
+enum ReminderStatus {
+  PENDING
+  SENT
+  CANCELLED
+}
+
 model User {
   id        String   @id @default(cuid())
   name      String
   email     String   @unique
   password  String
-  role      UserRole @default(ADMIN)
+  role      UserRole @default(STAFF)
+  avatarUrl String?
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  auditLogs AuditLog[]
+  reminders PaymentReminder[]
 }
 
 model BusinessCategory {
@@ -59,11 +70,13 @@ model Member {
   address     String?
   notes       String?
   status      MemberStatus @default(ACTIVE)
+  deletedAt   DateTime?
 
   categoryId String
   category   BusinessCategory @relation(fields: [categoryId], references: [id])
 
-  payments Payment[]
+  payments  Payment[]
+  reminders PaymentReminder[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -72,6 +85,7 @@ model Member {
   @@index([memberType])
   @@index([status])
   @@index([categoryId])
+  @@index([deletedAt])
 }
 
 model Payment {
@@ -81,9 +95,10 @@ model Payment {
   paymentMode     PaymentMode @default(CASH)
   referenceNumber String?
   notes           String?
+  receiptNumber   String?     @unique
 
   memberId String
-  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  member   Member @relation(fields: [memberId], references: [id], onDelete: Restrict)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -91,4 +106,46 @@ model Payment {
   @@index([memberId])
   @@index([paymentDate])
   @@index([paymentMode])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String
+  entity     String
+  entityId   String?
+  details    String?
+  ipAddress  String?
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([entity])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model AppSetting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
+model PaymentReminder {
+  id          String         @id @default(cuid())
+  memberId    String
+  member      Member         @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  dueDate     DateTime
+  message     String
+  channel     String         @default("WHATSAPP")
+  status      ReminderStatus @default(PENDING)
+  createdById String?
+  createdBy   User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([memberId])
+  @@index([status])
+  @@index([dueDate])
 }

@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+.git
+.cursor
+**/.env
+**/logs
+**/uploads
+*.md
+client/README.md

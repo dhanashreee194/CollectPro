@@ -1,18 +1,24 @@
 import jwt from "jsonwebtoken";
-
-const JWT_SECRET = process.env.JWT_SECRET || "collectpro-dev-secret";
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
+import { env } from "../config/env";
 
 export type JwtPayload = {
   userId: string;
 };
 
 export const generateToken = (userId: string): string => {
-  return jwt.sign({ userId }, JWT_SECRET, {
-    expiresIn: JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"],
+  return jwt.sign({ userId }, env.jwtSecret, {
+    expiresIn: env.jwtExpiresIn as jwt.SignOptions["expiresIn"],
   });
 };
 
 export const verifyToken = (token: string): JwtPayload => {
-  return jwt.verify(token, JWT_SECRET) as JwtPayload;
+  const payload = jwt.verify(token, env.jwtSecret);
+  if (typeof payload === "string" || !payload || typeof payload !== "object") {
+    throw new Error("Invalid token payload");
+  }
+  const userId = (payload as JwtPayload).userId;
+  if (!userId || typeof userId !== "string") {
+    throw new Error("Invalid token payload");
+  }
+  return { userId };
 };

@@ -12,4 +12,22 @@ export default defineConfig({
       },
     },
   },
+  build: {
+    target: "es2022",
+    sourcemap: false,
+    chunkSizeWarningLimit: 900,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return;
+          if (id.includes("recharts")) return "charts";
+          if (id.includes("jspdf")) return "pdf";
+          if (id.includes("@tanstack")) return "query";
+          if (id.includes("react-router") || id.includes("/react/") || id.includes("react-dom")) {
+            return "react";
+          }
+        },
+      },
+    },
+  },
 });

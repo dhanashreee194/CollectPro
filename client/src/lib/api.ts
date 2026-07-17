@@ -2,7 +2,8 @@ import axios from "axios";
 import { authStorage } from "./auth-storage";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api",
+  // Prefer Vite proxy (`/api`) in development; override with VITE_API_URL in production.
+  baseURL: import.meta.env.VITE_API_URL || "/api",
   headers: {
     "Content-Type": "application/json",
   },

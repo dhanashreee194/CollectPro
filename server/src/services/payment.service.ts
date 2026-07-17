@@ -97,6 +97,25 @@ export const getPaymentById = async (id: string) => {
   };
 };
 
+export const listPaymentsByMember = async (
+  memberId: string,
+  query: { page?: string; limit?: string } = {}
+) => {
+  const member = await prisma.member.findFirst({
+    where: { id: memberId, deletedAt: null },
+  });
+
+  if (!member) {
+    throw new AppError("Member not found", 404);
+  }
+
+  return listPayments({
+    memberId,
+    page: query.page,
+    limit: query.limit || "50",
+  });
+};
+
 export const createPayment = async (data: {
   memberId: string;
   amount: number;
@@ -105,24 +124,36 @@ export const createPayment = async (data: {
   referenceNumber?: string;
   notes?: string;
 }) => {
-  const member = await prisma.member.findUnique({
-    where: { id: data.memberId },
+  const member = await prisma.member.findFirst({
+    where: { id: data.memberId, deletedAt: null },
   });
 
   if (!member) {
     throw new AppError("Member not found", 404);
   }
 
-  const payment = await prisma.payment.create({
-    data: {
-      memberId: data.memberId,
-      amount: data.amount,
-      paymentDate: data.paymentDate,
-      paymentMode: data.paymentMode,
-      referenceNumber: data.referenceNumber,
-      notes: data.notes,
-    },
-    include: { member: { select: memberSelect } },
+  const payment = await prisma.$transaction(async (tx) => {
+    const created = await tx.payment.create({
+      data: {
+        memberId: data.memberId,
+        amount: data.amount,
+        paymentDate: data.paymentDate,
+        paymentMode: data.paymentMode,
+        referenceNumber: data.referenceNumber,
+        notes: data.notes,
+      },
+      include: { member: { select: memberSelect } },
+    });
+
+    const receiptNumber = `RCP-${created.createdAt.getFullYear()}${String(
+      created.createdAt.getMonth() + 1
+    ).padStart(2, "0")}-${created.id.slice(-6).toUpperCase()}`;
+
+    return tx.payment.update({
+      where: { id: created.id },
+      data: { receiptNumber },
+      include: { member: { select: memberSelect } },
+    });
   });
 
   return {
@@ -149,8 +180,8 @@ export const updatePayment = async (
   }
 
   if (data.memberId) {
-    const member = await prisma.member.findUnique({
-      where: { id: data.memberId },
+    const member = await prisma.member.findFirst({
+      where: { id: data.memberId, deletedAt: null },
     });
 
     if (!member) {

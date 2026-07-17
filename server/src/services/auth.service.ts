@@ -14,7 +14,7 @@ export const loginUser = async ({
     where: { email },
   });
 
-  if (!user) {
+  if (!user || !user.isActive) {
     throw new AppError("Invalid credentials", 401);
   }
 
@@ -34,6 +34,7 @@ export const loginUser = async ({
       name: user.name,
       email: user.email,
       role: user.role,
+      avatarUrl: user.avatarUrl,
     },
   };
 };
@@ -41,10 +42,18 @@ export const loginUser = async ({
 export const getCurrentUser = async (userId: string) => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, name: true, email: true, role: true, createdAt: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      avatarUrl: true,
+      isActive: true,
+      createdAt: true,
+    },
   });
 
-  if (!user) {
+  if (!user || !user.isActive) {
     throw new AppError("User not found", 404);
   }
 
@@ -56,7 +65,7 @@ export const getCurrentUser = async (userId: string) => {
 
 export const updateProfile = async (
   userId: string,
-  data: { name?: string; email?: string }
+  data: { name?: string; email?: string; avatarUrl?: string | null }
 ) => {
   const user = await prisma.user.findUnique({ where: { id: userId } });
 
@@ -79,8 +88,18 @@ export const updateProfile = async (
     data: {
       name: data.name ?? user.name,
       email: data.email ?? user.email,
+      avatarUrl:
+        data.avatarUrl === undefined ? user.avatarUrl : data.avatarUrl,
     },
-    select: { id: true, name: true, email: true, role: true, createdAt: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      avatarUrl: true,
+      isActive: true,
+      createdAt: true,
+    },
   });
 
   return {
@@ -102,7 +121,7 @@ export const changePassword = async (
   const valid = await bcrypt.compare(data.currentPassword, user.password);
 
   if (!valid) {
-    throw new AppError("Current password is incorrect", 400);
+    throw new AppError("Current password is incorrect", 401);
   }
 
   const hashed = await bcrypt.hash(data.newPassword, 10);

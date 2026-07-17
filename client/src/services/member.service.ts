@@ -18,6 +18,8 @@ function toQuery(params: MemberListParams) {
   if (params.status) query.status = params.status;
   if (params.page) query.page = String(params.page);
   if (params.limit) query.limit = String(params.limit);
+  if (params.sort) query.sort = params.sort;
+  if (params.includeDeleted) query.includeDeleted = "true";
   return query;
 }
 
@@ -46,6 +48,11 @@ export const memberService = {
 
   remove: async (id: string) => {
     const { data } = await api.delete<MessageResponse>(`/members/${id}`);
+    return data;
+  },
+
+  restore: async (id: string) => {
+    const { data } = await api.post<MessageResponse>(`/members/${id}/restore`);
     return data;
   },
 };

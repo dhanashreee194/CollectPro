@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { paymentService } from "../services/payment.service";
+import { dashboardKeys } from "./useDashboard";
+import { memberKeys } from "./useMembers";
 import type {
   CreatePaymentInput,
   PaymentListParams,
@@ -21,21 +23,17 @@ export function usePayments(params: PaymentListParams = {}) {
   });
 }
 
-export function usePayment(id: string | null) {
-  return useQuery({
-    queryKey: paymentKeys.detail(id ?? ""),
-    queryFn: () => paymentService.getById(id!),
-    enabled: Boolean(id),
-  });
+function invalidatePaymentRelated(queryClient: ReturnType<typeof useQueryClient>) {
+  void queryClient.invalidateQueries({ queryKey: paymentKeys.all });
+  void queryClient.invalidateQueries({ queryKey: memberKeys.all });
+  void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
 }
 
 export function useCreatePayment() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: CreatePaymentInput) => paymentService.create(payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: paymentKeys.all });
-    },
+    onSuccess: () => invalidatePaymentRelated(queryClient),
   });
 }
 
@@ -45,8 +43,10 @@ export function useUpdatePayment() {
     mutationFn: ({ id, payload }: { id: string; payload: UpdatePaymentInput }) =>
       paymentService.update(id, payload),
     onSuccess: (_data, variables) => {
-      void queryClient.invalidateQueries({ queryKey: paymentKeys.all });
-      void queryClient.invalidateQueries({ queryKey: paymentKeys.detail(variables.id) });
+      invalidatePaymentRelated(queryClient);
+      void queryClient.invalidateQueries({
+        queryKey: paymentKeys.detail(variables.id),
+      });
     },
   });
 }
@@ -55,8 +55,6 @@ export function useDeletePayment() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => paymentService.remove(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: paymentKeys.all });
-    },
+    onSuccess: () => invalidatePaymentRelated(queryClient),
   });
 }

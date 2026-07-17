@@ -34,6 +34,14 @@ export const paymentService = {
     return data.data;
   },
 
+  listByMember: async (memberId: string, page = 1, limit = 50) => {
+    const { data } = await api.get<PaginatedResponse<Payment>>(
+      `/payments/member/${memberId}`,
+      { params: { page, limit } }
+    );
+    return data;
+  },
+
   create: async (payload: CreatePaymentInput) => {
     const { data } = await api.post<ApiResponse<Payment>>("/payments", payload);
     return data.data;

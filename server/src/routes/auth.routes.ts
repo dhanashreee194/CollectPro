@@ -17,6 +17,7 @@ const loginSchema = z.object({
 const updateProfileSchema = z.object({
   name: z.string().min(1, "Name is required").optional(),
   email: z.string().email("Valid email is required").optional(),
+  avatarUrl: z.string().nullable().optional(),
 });
 
 const changePasswordSchema = z.object({

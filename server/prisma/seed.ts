@@ -23,6 +23,18 @@ async function main() {
     },
   });
 
+  const staffPassword = await bcrypt.hash("Staff@123", 10);
+  await prisma.user.upsert({
+    where: { email: "staff@collectpro.com" },
+    update: {},
+    create: {
+      name: "Staff User",
+      email: "staff@collectpro.com",
+      password: staffPassword,
+      role: UserRole.STAFF,
+    },
+  });
+
   const categoryNames = [
     { name: "Grocery", description: "Grocery and provisional stores" },
     { name: "Medical", description: "Clinics, pharmacies and hospitals" },
@@ -121,6 +133,7 @@ async function main() {
 
   console.log("✅ Database seeded successfully");
   console.log("   Admin: admin@collectpro.com / Admin@123");
+  console.log("   Staff: staff@collectpro.com / Staff@123");
   console.log("   Categories: 3 | Members: 10 | Payments: 15");
 }
 

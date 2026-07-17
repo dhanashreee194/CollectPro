@@ -8,6 +8,7 @@ import {
   update,
 } from "../controllers/category.controller";
 import { authenticate } from "../middleware/auth.middleware";
+import { requirePermission } from "../middleware/authorize.middleware";
 import { validate } from "../middleware/validate.middleware";
 
 const createCategorySchema = z.object({
@@ -28,8 +29,18 @@ router.use(authenticate);
 
 router.get("/", getAll);
 router.get("/:id", getById);
-router.post("/", validate(createCategorySchema), create);
-router.put("/:id", validate(updateCategorySchema), update);
-router.delete("/:id", remove);
+router.post(
+  "/",
+  requirePermission("categories:manage"),
+  validate(createCategorySchema),
+  create
+);
+router.put(
+  "/:id",
+  requirePermission("categories:manage"),
+  validate(updateCategorySchema),
+  update
+);
+router.delete("/:id", requirePermission("categories:manage"), remove);
 
 export default router;

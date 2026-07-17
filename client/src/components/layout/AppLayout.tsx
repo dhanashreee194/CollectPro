@@ -9,18 +9,31 @@ const titles: Record<string, { title: string; breadcrumb: string }> = {
   "/payments": { title: "Payments", breadcrumb: "Home / Payments" },
   "/reports": { title: "Reports", breadcrumb: "Home / Reports" },
   "/settings": { title: "Settings", breadcrumb: "Home / Settings" },
+  "/profile": { title: "Profile", breadcrumb: "Home / Profile" },
+  "/users": { title: "Users", breadcrumb: "Home / Users" },
+  "/audit": { title: "Audit Logs", breadcrumb: "Home / Audit" },
+  "/reminders": { title: "Reminders", breadcrumb: "Home / Reminders" },
 };
+
+function resolveMeta(pathname: string) {
+  if (pathname.startsWith("/members/") && pathname !== "/members") {
+    return { title: "Member Profile", breadcrumb: "Home / Members / Profile" };
+  }
+  return (
+    titles[pathname] || {
+      title: "CollectPro",
+      breadcrumb: "Home",
+    }
+  );
+}
 
 export default function AppLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
-  const meta = titles[location.pathname] || {
-    title: "CollectPro",
-    breadcrumb: "Home",
-  };
+  const meta = resolveMeta(location.pathname);
 
   return (
-    <div className="flex min-h-screen bg-[radial-gradient(circle_at_top_right,_#ecfdf5_0%,_#f8fafc_45%,_#f1f5f9_100%)]">
+    <div className="flex min-h-screen bg-[radial-gradient(circle_at_top_right,_#ecfdf5_0%,_#f8fafc_45%,_#f1f5f9_100%)] dark:bg-[radial-gradient(circle_at_top,_#111827_0%,_#0b1220_55%)]">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopNavbar

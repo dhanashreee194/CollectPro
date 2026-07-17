@@ -95,7 +95,9 @@ export const updateCategory = async (
 export const deleteCategory = async (id: string) => {
   const category = await prisma.businessCategory.findUnique({
     where: { id },
-    include: { _count: { select: { members: true } } },
+    include: {
+      _count: { select: { members: { where: { deletedAt: null } } } },
+    },
   });
 
   if (!category) {

@@ -10,6 +10,11 @@ server/dist/
 client/.env
 server/.env
 
+server/logs/
+server/uploads/
+logs/
+uploads/
+
 .DS_Store
 .vscode
 .cursor

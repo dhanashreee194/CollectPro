@@ -1,55 +1,72 @@
 import { useQuery } from "@tanstack/react-query";
-import { reportService, type CollectionPeriod } from "../services/report.service";
+import {
+  reportService,
+  type ReportFilterParams,
+} from "../services/report.service";
 
 export const reportKeys = {
   all: ["reports"] as const,
-  summary: () => [...reportKeys.all, "summary"] as const,
-  collections: (period: CollectionPeriod) =>
-    [...reportKeys.all, "collections", period] as const,
-  memberWise: () => [...reportKeys.all, "member-wise"] as const,
-  guest: () => [...reportKeys.all, "guest"] as const,
-  categoryWise: () => [...reportKeys.all, "category-wise"] as const,
-  outstanding: () => [...reportKeys.all, "outstanding"] as const,
+  summary: (filters: ReportFilterParams) =>
+    [...reportKeys.all, "summary", filters] as const,
+  collections: (filters: ReportFilterParams) =>
+    [...reportKeys.all, "collections", filters] as const,
+  memberWise: (filters: ReportFilterParams) =>
+    [...reportKeys.all, "member-wise", filters] as const,
+  guest: (filters: ReportFilterParams) =>
+    [...reportKeys.all, "guest", filters] as const,
+  categoryWise: (filters: ReportFilterParams) =>
+    [...reportKeys.all, "category-wise", filters] as const,
+  outstanding: (filters: ReportFilterParams) =>
+    [...reportKeys.all, "outstanding", filters] as const,
+  charts: (filters: ReportFilterParams) =>
+    [...reportKeys.all, "charts", filters] as const,
 };
 
-export function useReportSummary() {
+export function useReportSummary(filters: ReportFilterParams = {}) {
   return useQuery({
-    queryKey: reportKeys.summary(),
-    queryFn: () => reportService.getSummary(),
+    queryKey: reportKeys.summary(filters),
+    queryFn: () => reportService.getSummary(filters),
   });
 }
 
-export function useCollectionsReport(period: CollectionPeriod = "month") {
+export function useCollectionsReport(filters: ReportFilterParams = {}) {
   return useQuery({
-    queryKey: reportKeys.collections(period),
-    queryFn: () => reportService.getCollections(period),
+    queryKey: reportKeys.collections(filters),
+    queryFn: () => reportService.getCollections(filters),
   });
 }
 
-export function useMemberWiseReport() {
+export function useMemberWiseReport(filters: ReportFilterParams = {}) {
   return useQuery({
-    queryKey: reportKeys.memberWise(),
-    queryFn: () => reportService.getMemberWise(),
+    queryKey: reportKeys.memberWise(filters),
+    queryFn: () => reportService.getMemberWise(filters),
   });
 }
 
-export function useGuestReport() {
+export function useGuestReport(filters: ReportFilterParams = {}) {
   return useQuery({
-    queryKey: reportKeys.guest(),
-    queryFn: () => reportService.getGuest(),
+    queryKey: reportKeys.guest(filters),
+    queryFn: () => reportService.getGuest(filters),
   });
 }
 
-export function useCategoryWiseReport() {
+export function useCategoryWiseReport(filters: ReportFilterParams = {}) {
   return useQuery({
-    queryKey: reportKeys.categoryWise(),
-    queryFn: () => reportService.getCategoryWise(),
+    queryKey: reportKeys.categoryWise(filters),
+    queryFn: () => reportService.getCategoryWise(filters),
   });
 }
 
-export function useOutstandingReport() {
+export function useOutstandingReport(filters: ReportFilterParams = {}) {
   return useQuery({
-    queryKey: reportKeys.outstanding(),
-    queryFn: () => reportService.getOutstanding(),
+    queryKey: reportKeys.outstanding(filters),
+    queryFn: () => reportService.getOutstanding(filters),
+  });
+}
+
+export function useReportCharts(filters: ReportFilterParams = {}) {
+  return useQuery({
+    queryKey: reportKeys.charts(filters),
+    queryFn: () => reportService.getCharts(filters),
   });
 }

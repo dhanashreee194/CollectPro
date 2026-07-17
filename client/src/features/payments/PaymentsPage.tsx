@@ -2,14 +2,23 @@ import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import axios from "axios";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { useSearchParams } from "react-router-dom";
+import {
+  FileText,
+  Mail,
+  MessageCircle,
+  Pencil,
+  Plus,
+  Printer,
+  Trash2,
+} from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { ConfirmDialog, Dialog } from "../../components/ui/Dialog";
 import { DataTable, Pagination, type Column } from "../../components/ui/DataTable";
-import { SearchBox } from "../../components/ui/Feedback";
+import { QueryErrorState, SearchBox } from "../../components/ui/Feedback";
 import { Input } from "../../components/ui/Input";
 import { Select } from "../../components/ui/Select";
 import { useMembers } from "../../hooks/useMembers";
@@ -19,7 +28,14 @@ import {
   usePayments,
   useUpdatePayment,
 } from "../../hooks/usePayments";
-import { formatCurrency, formatDate } from "../../lib/utils";
+import {
+  downloadReceiptPdf,
+  openEmailReceipt,
+  openWhatsAppReceipt,
+  printInvoice,
+} from "../../lib/receipt";
+import { enterpriseService } from "../../services/enterprise.service";
+import { formatCurrency, formatDate, getApiErrorMessage } from "../../lib/utils";
 import type { Payment, PaymentMode } from "../../types";
 
 const paymentSchema = z.object({
@@ -42,15 +58,6 @@ const paymentModeOptions = [
   { label: "Cheque", value: "CHEQUE" },
 ];
 
-function getErrorMessage(error: unknown) {
-  if (axios.isAxiosError(error)) {
-    const message = error.response?.data?.message;
-    if (typeof message === "string") return message;
-  }
-  if (error instanceof Error) return error.message;
-  return "Something went wrong";
-}
-
 function modeVariant(mode: PaymentMode) {
   const map: Record<PaymentMode, "success" | "info" | "warning" | "neutral"> = {
     CASH: "success",
@@ -67,6 +74,7 @@ function toDateInput(value?: string | null) {
 }
 
 export default function PaymentsPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [paymentMode, setPaymentMode] = useState<PaymentMode | "">("");
   const [fromDate, setFromDate] = useState("");
@@ -76,6 +84,10 @@ export default function PaymentsPage() {
   const [editPayment, setEditPayment] = useState<Payment | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Payment | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [receiptLoadingId, setReceiptLoadingId] = useState<string | null>(null);
+
+  const openFromQuery = searchParams.get("action") === "create";
+  const isFormOpen = formOpen || openFromQuery;
 
   const filters = useMemo(
     () => ({
@@ -89,7 +101,7 @@ export default function PaymentsPage() {
     [search, paymentMode, fromDate, toDate, page]
   );
 
-  const { data, isLoading } = usePayments(filters);
+  const { data, isLoading, isError, refetch } = usePayments(filters);
   const { data: membersData } = useMembers({ limit: 100, status: "ACTIVE" });
   const createPayment = useCreatePayment();
   const updatePayment = useUpdatePayment();
@@ -109,7 +121,7 @@ export default function PaymentsPage() {
     resolver: zodResolver(paymentSchema),
     defaultValues: {
       memberId: "",
-      amount: 0,
+      amount: undefined as unknown as number,
       paymentDate: new Date().toISOString().slice(0, 10),
       paymentMode: "CASH",
       referenceNumber: "",
@@ -127,17 +139,17 @@ export default function PaymentsPage() {
         referenceNumber: editPayment.referenceNumber ?? "",
         notes: editPayment.notes ?? "",
       });
-    } else if (formOpen) {
+    } else if (isFormOpen) {
       reset({
         memberId: membersData?.data[0]?.id ?? "",
-        amount: 0,
+        amount: undefined as unknown as number,
         paymentDate: new Date().toISOString().slice(0, 10),
         paymentMode: "CASH",
         referenceNumber: "",
         notes: "",
       });
     }
-  }, [editPayment, formOpen, membersData?.data, reset]);
+  }, [editPayment, isFormOpen, membersData?.data, reset]);
 
   const openCreate = () => {
     setEditPayment(null);
@@ -155,6 +167,11 @@ export default function PaymentsPage() {
     setFormOpen(false);
     setEditPayment(null);
     setFormError(null);
+    if (openFromQuery) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("action");
+      setSearchParams(next, { replace: true });
+    }
   };
 
   const onSubmit = handleSubmit(async (values) => {
@@ -167,12 +184,16 @@ export default function PaymentsPage() {
       };
       if (editPayment) {
         await updatePayment.mutateAsync({ id: editPayment.id, payload });
+        toast.success("Payment updated successfully");
       } else {
         await createPayment.mutateAsync(payload);
+        toast.success("Payment recorded successfully");
       }
       closeForm();
     } catch (error) {
-      setFormError(getErrorMessage(error));
+      const message = getApiErrorMessage(error);
+      setFormError(message);
+      toast.error(message);
     }
   });
 
@@ -181,8 +202,29 @@ export default function PaymentsPage() {
     try {
       await deletePayment.mutateAsync(deleteTarget.id);
       setDeleteTarget(null);
+      toast.success("Payment deleted successfully");
     } catch (error) {
-      setFormError(getErrorMessage(error));
+      toast.error(getApiErrorMessage(error));
+    }
+  };
+
+  const withReceipt = async (
+    payment: Payment,
+    action: "pdf" | "print" | "whatsapp" | "email"
+  ) => {
+    setReceiptLoadingId(payment.id);
+    try {
+      const receipt = await enterpriseService.getReceipt(payment.id);
+      if (action === "pdf") downloadReceiptPdf(receipt);
+      if (action === "print") printInvoice(receipt);
+      if (action === "whatsapp") {
+        openWhatsAppReceipt(receipt, payment.member?.mobile);
+      }
+      if (action === "email") openEmailReceipt(receipt);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error));
+    } finally {
+      setReceiptLoadingId(null);
     }
   };
 
@@ -201,7 +243,9 @@ export default function PaymentsPage() {
       key: "amount",
       header: "Amount",
       render: (row) => (
-        <span className="font-semibold text-slate-900">{formatCurrency(row.amount)}</span>
+        <span className="font-semibold text-slate-900">
+          {formatCurrency(row.amount)}
+        </span>
       ),
     },
     {
@@ -222,11 +266,49 @@ export default function PaymentsPage() {
       render: (row) => row.referenceNumber || "—",
     },
     {
+      key: "receiptNumber",
+      header: "Receipt",
+      render: (row) => row.receiptNumber || "—",
+    },
+    {
       key: "actions",
       header: "Actions",
-      className: "w-24",
+      className: "w-48",
       render: (row) => (
-        <div className="flex gap-1">
+        <div className="flex flex-wrap gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Download receipt PDF"
+            loading={receiptLoadingId === row.id}
+            onClick={() => void withReceipt(row, "pdf")}
+          >
+            <FileText className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Print invoice"
+            onClick={() => void withReceipt(row, "print")}
+          >
+            <Printer className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="WhatsApp receipt"
+            onClick={() => void withReceipt(row, "whatsapp")}
+          >
+            <MessageCircle className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Email receipt"
+            onClick={() => void withReceipt(row, "email")}
+          >
+            <Mail className="h-4 w-4" />
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -252,9 +334,11 @@ export default function PaymentsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900">Payments</h2>
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+            Payments
+          </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Record and track member collections.
+            Record collections and issue receipts.
           </p>
         </div>
         <Button onClick={openCreate}>
@@ -264,63 +348,73 @@ export default function PaymentsPage() {
       </div>
 
       <Card>
-        <div className="mb-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <SearchBox
-            value={search}
-            onChange={(v) => {
-              setSearch(v);
-              setPage(1);
-            }}
-            placeholder="Search by member name or mobile..."
-          />
-          <Select
-            options={[{ label: "All modes", value: "" }, ...paymentModeOptions]}
-            value={paymentMode}
-            onChange={(e) => {
-              setPaymentMode(e.target.value as PaymentMode | "");
-              setPage(1);
-            }}
-          />
-          <Input
-            label="From date"
-            type="date"
-            value={fromDate}
-            onChange={(e) => {
-              setFromDate(e.target.value);
-              setPage(1);
-            }}
-          />
-          <Input
-            label="To date"
-            type="date"
-            value={toDate}
-            onChange={(e) => {
-              setToDate(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
+        {isError ? (
+          <QueryErrorState onRetry={() => void refetch()} />
+        ) : (
+          <>
+            <div className="mb-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              <SearchBox
+                value={search}
+                onChange={(v) => {
+                  setSearch(v);
+                  setPage(1);
+                }}
+                placeholder="Search by member name or mobile..."
+              />
+              <Select
+                aria-label="Filter by payment mode"
+                options={[
+                  { label: "All modes", value: "" },
+                  ...paymentModeOptions,
+                ]}
+                value={paymentMode}
+                onChange={(e) => {
+                  setPaymentMode(e.target.value as PaymentMode | "");
+                  setPage(1);
+                }}
+              />
+              <Input
+                label="From date"
+                type="date"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setPage(1);
+                }}
+              />
+              <Input
+                label="To date"
+                type="date"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
 
-        <DataTable
-          columns={columns}
-          data={data?.data ?? []}
-          loading={isLoading}
-          rowKey={(row) => row.id}
-          emptyTitle="No payments found"
-          emptyDescription="Record a payment or adjust your filters."
-        />
+            <DataTable
+              columns={columns}
+              data={data?.data ?? []}
+              loading={isLoading}
+              rowKey={(row) => row.id}
+              emptyTitle="No payments found"
+              emptyDescription="Record a payment or adjust your filters."
+            />
 
-        {data?.pagination && (
-          <Pagination
-            page={data.pagination.page}
-            totalPages={data.pagination.totalPages}
-            onPageChange={setPage}
-          />
+            {data?.pagination && (
+              <Pagination
+                page={data.pagination.page}
+                totalPages={data.pagination.totalPages}
+                onPageChange={setPage}
+              />
+            )}
+          </>
         )}
       </Card>
 
       <Dialog
-        open={formOpen}
+        open={isFormOpen}
         title={editPayment ? "Edit Payment" : "Record Payment"}
         onClose={closeForm}
         size="lg"
@@ -352,6 +446,7 @@ export default function PaymentsPage() {
             label="Amount (INR)"
             type="number"
             step="0.01"
+            min="0"
             error={errors.amount?.message}
             {...register("amount", { valueAsNumber: true })}
           />

@@ -1,8 +1,19 @@
+import axios from "axios";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+/** Normalize API / unknown errors into a user-facing message. */
+export function getApiErrorMessage(error: unknown, fallback = "Something went wrong") {
+  if (axios.isAxiosError(error)) {
+    const message = error.response?.data?.message;
+    if (typeof message === "string") return message;
+  }
+  if (error instanceof Error) return error.message;
+  return fallback;
 }
 
 export function formatCurrency(value: number | string) {

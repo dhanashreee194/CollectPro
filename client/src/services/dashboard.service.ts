@@ -6,6 +6,7 @@ export type DashboardSummary = {
   totalGuests: number;
   activeMembers: number;
   outstandingMembers: number;
+  outstandingAmount: number;
   todayCollection: number;
   todayPaymentCount: number;
   monthlyCollection: number;

@@ -8,6 +8,7 @@ export type AuthUser = {
   name: string;
   email: string;
   role: string;
+  avatarUrl?: string | null;
 };
 
 declare global {
@@ -35,14 +36,30 @@ export const authenticate = async (
 
     const user = await prisma.user.findUnique({
       where: { id: payload.userId },
-      select: { id: true, name: true, email: true, role: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        avatarUrl: true,
+        isActive: true,
+      },
     });
 
     if (!user) {
-      throw new AppError("User not found", 401);
+      throw new AppError("Authentication required", 401);
+    }
+    if (!user.isActive) {
+      throw new AppError("Account is inactive", 403);
     }
 
-    req.user = user;
+    req.user = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      avatarUrl: user.avatarUrl,
+    };
     next();
   } catch (error) {
     if (error instanceof AppError) {

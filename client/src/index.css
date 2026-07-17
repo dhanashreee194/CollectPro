@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --app-bg: #f8fafc;
+  --app-fg: #0f172a;
+  --app-card: #ffffff;
+  --app-muted: #64748b;
+  --app-border: #e2e8f0;
+}
+
+.dark {
+  --app-bg: #0b1220;
+  --app-fg: #e2e8f0;
+  --app-card: #111827;
+  --app-muted: #94a3b8;
+  --app-border: #1f2937;
+}
+
 html,
 body,
 #root {
@@ -10,5 +28,10 @@ body,
 body {
   margin: 0;
   font-family: Inter, system-ui, sans-serif;
-  background: #f8fafc;
+  background: var(--app-bg);
+  color: var(--app-fg);
+}
+
+.dark body {
+  background: radial-gradient(circle at top, #111827 0%, #0b1220 55%);
 }

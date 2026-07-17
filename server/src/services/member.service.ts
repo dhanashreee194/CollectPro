@@ -2,10 +2,28 @@ import { MemberStatus, MemberType, Prisma } from "@prisma/client";
 import prisma from "../prisma/client";
 import { AppError } from "../middleware/error.middleware";
 
-const serializePayment = (payment: { amount: Prisma.Decimal; [key: string]: unknown }) => ({
+const serializePayment = (payment: {
+  amount: Prisma.Decimal;
+  [key: string]: unknown;
+}) => ({
   ...payment,
   amount: Number(payment.amount),
 });
+
+const SORTABLE: Record<string, Prisma.MemberOrderByWithRelationInput> = {
+  name: { name: "asc" },
+  name_desc: { name: "desc" },
+  mobile: { mobile: "asc" },
+  mobile_desc: { mobile: "desc" },
+  joiningDate: { joiningDate: "asc" },
+  joiningDate_desc: { joiningDate: "desc" },
+  createdAt: { createdAt: "asc" },
+  createdAt_desc: { createdAt: "desc" },
+  status: { status: "asc" },
+  status_desc: { status: "desc" },
+  memberType: { memberType: "asc" },
+  memberType_desc: { memberType: "desc" },
+};
 
 export const listMembers = async (query: {
   search?: string;
@@ -14,12 +32,22 @@ export const listMembers = async (query: {
   status?: string;
   page?: string;
   limit?: string;
+  sort?: string;
+  includeDeleted?: string;
 }) => {
   const page = Math.max(1, parseInt(query.page || "1", 10) || 1);
-  const limit = Math.max(1, Math.min(100, parseInt(query.limit || "10", 10) || 10));
+  const limit = Math.max(
+    1,
+    Math.min(100, parseInt(query.limit || "10", 10) || 10)
+  );
   const skip = (page - 1) * limit;
+  const orderBy = SORTABLE[query.sort || "createdAt_desc"] ?? {
+    createdAt: "desc" as const,
+  };
 
-  const where: Prisma.MemberWhereInput = {};
+  const where: Prisma.MemberWhereInput = {
+    deletedAt: query.includeDeleted === "true" ? { not: null } : null,
+  };
 
   if (query.search) {
     where.OR = [
@@ -43,8 +71,24 @@ export const listMembers = async (query: {
   const [members, total] = await Promise.all([
     prisma.member.findMany({
       where,
-      include: { category: true },
-      orderBy: { createdAt: "desc" },
+      include: {
+        category: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            isActive: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+        payments: {
+          select: { paymentDate: true, amount: true },
+          orderBy: { paymentDate: "desc" },
+          take: 1,
+        },
+      },
+      orderBy,
       skip,
       take: limit,
     }),
@@ -53,7 +97,11 @@ export const listMembers = async (query: {
 
   return {
     success: true,
-    data: members,
+    data: members.map(({ payments, ...member }) => ({
+      ...member,
+      lastPaymentDate: payments[0]?.paymentDate ?? null,
+      lastPaymentAmount: payments[0] ? Number(payments[0].amount) : null,
+    })),
     pagination: {
       page,
       limit,
@@ -64,14 +112,17 @@ export const listMembers = async (query: {
 };
 
 export const getMemberById = async (id: string) => {
-  const member = await prisma.member.findUnique({
+  const monthStart = new Date(
+    new Date().getFullYear(),
+    new Date().getMonth(),
+    1
+  );
+
+  // Soft-deleted members remain readable for restore/history flows.
+  const member = await prisma.member.findFirst({
     where: { id },
     include: {
-      category: true,
-      payments: {
-        orderBy: { paymentDate: "desc" },
-        take: 10,
-      },
+      category: { select: { id: true, name: true, description: true, isActive: true, createdAt: true, updatedAt: true } },
     },
   });
 
@@ -79,11 +130,40 @@ export const getMemberById = async (id: string) => {
     throw new AppError("Member not found", 404);
   }
 
+  const [aggregate, payments, paidThisMonth] = await Promise.all([
+    prisma.payment.aggregate({
+      where: { memberId: id },
+      _sum: { amount: true },
+    }),
+    prisma.payment.findMany({
+      where: { memberId: id },
+      orderBy: { paymentDate: "desc" },
+      take: 100,
+    }),
+    prisma.payment.findFirst({
+      where: { memberId: id, paymentDate: { gte: monthStart } },
+      select: { id: true },
+    }),
+  ]);
+
+  const lastPayment = payments[0] ?? null;
+  const totalPaid = Number(aggregate._sum.amount ?? 0);
+  const outstandingAmount =
+    member.status === "ACTIVE" && !member.deletedAt && !paidThisMonth
+      ? lastPayment
+        ? Number(lastPayment.amount)
+        : 0
+      : 0;
+
   return {
     success: true,
     data: {
       ...member,
-      payments: member.payments.map(serializePayment),
+      totalPaid,
+      outstandingAmount,
+      lastPaymentDate: lastPayment?.paymentDate ?? null,
+      lastPaymentAmount: lastPayment ? Number(lastPayment.amount) : null,
+      payments: payments.map(serializePayment),
     },
   };
 };
@@ -130,7 +210,11 @@ export const createMember = async (data: {
 
   return {
     success: true,
-    data: member,
+    data: {
+      ...member,
+      lastPaymentDate: null,
+      lastPaymentAmount: null,
+    },
   };
 };
 
@@ -147,7 +231,9 @@ export const updateMember = async (
     categoryId?: string;
   }
 ) => {
-  const member = await prisma.member.findUnique({ where: { id } });
+  const member = await prisma.member.findFirst({
+    where: { id, deletedAt: null },
+  });
 
   if (!member) {
     throw new AppError("Member not found", 404);
@@ -176,26 +262,76 @@ export const updateMember = async (
   const updated = await prisma.member.update({
     where: { id },
     data,
-    include: { category: true },
+    include: {
+      category: true,
+      payments: {
+        select: { paymentDate: true, amount: true },
+        orderBy: { paymentDate: "desc" },
+        take: 1,
+      },
+    },
   });
+
+  const { payments, ...rest } = updated;
 
   return {
     success: true,
-    data: updated,
+    data: {
+      ...rest,
+      lastPaymentDate: payments[0]?.paymentDate ?? null,
+      lastPaymentAmount: payments[0] ? Number(payments[0].amount) : null,
+    },
   };
 };
 
 export const deleteMember = async (id: string) => {
-  const member = await prisma.member.findUnique({ where: { id } });
+  const member = await prisma.member.findFirst({
+    where: { id, deletedAt: null },
+  });
 
   if (!member) {
     throw new AppError("Member not found", 404);
   }
 
-  await prisma.member.delete({ where: { id } });
+  // Soft delete preserves payment history and supports restore.
+  const updated = await prisma.member.update({
+    where: { id },
+    data: {
+      deletedAt: new Date(),
+      status: "INACTIVE",
+    },
+    include: { category: true },
+  });
 
   return {
     success: true,
-    message: "Member deleted successfully",
+    message: "Member soft-deleted successfully",
+    data: updated,
+    softDeleted: true,
+  };
+};
+
+export const restoreMember = async (id: string) => {
+  const member = await prisma.member.findFirst({
+    where: { id, deletedAt: { not: null } },
+  });
+
+  if (!member) {
+    throw new AppError("Deleted member not found", 404);
+  }
+
+  const restored = await prisma.member.update({
+    where: { id },
+    data: {
+      deletedAt: null,
+      status: "ACTIVE",
+    },
+    include: { category: true },
+  });
+
+  return {
+    success: true,
+    message: "Member restored successfully",
+    data: restored,
   };
 };

@@ -20,6 +20,7 @@ export type MeResponse = {
 export type UpdateProfilePayload = {
   name?: string;
   email?: string;
+  avatarUrl?: string | null;
 };
 
 export type ChangePasswordPayload = {

@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: collectpro
+      POSTGRES_PASSWORD: collectpro
+      POSTGRES_DB: collectpro
+    ports:
+      - "5432:5432"
+    volumes:
+      - collectpro_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U collectpro -d collectpro"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    ports:
+      - "5001:5001"
+    environment:
+      NODE_ENV: production
+      PORT: 5001
+      DATABASE_URL: postgresql://collectpro:collectpro@db:5432/collectpro
+      JWT_SECRET: change_me_in_production
+      JWT_EXPIRES_IN: 7d
+      CORS_ORIGIN: http://localhost:5173
+      LOG_LEVEL: info
+      UPLOAD_DIR: uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - collectpro_uploads:/app/server/uploads
+      - collectpro_logs:/app/server/logs
+
+volumes:
+  collectpro_pg:
+  collectpro_uploads:
+  collectpro_logs:

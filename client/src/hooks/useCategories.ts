@@ -17,14 +17,6 @@ export function useCategories(activeOnly = false) {
   });
 }
 
-export function useCategory(id: string | null) {
-  return useQuery({
-    queryKey: categoryKeys.detail(id ?? ""),
-    queryFn: () => categoryService.getById(id!),
-    enabled: Boolean(id),
-  });
-}
-
 export function useCreateCategory() {
   const queryClient = useQueryClient();
   return useMutation({

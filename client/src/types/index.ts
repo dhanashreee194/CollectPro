@@ -20,14 +20,21 @@ export type Member = {
   address: string | null;
   notes: string | null;
   status: MemberStatus;
+  deletedAt?: string | null;
   categoryId: string;
   category: BusinessCategory;
+  lastPaymentDate?: string | null;
+  lastPaymentAmount?: number | null;
   createdAt: string;
   updatedAt: string;
 };
 
 export type MemberDetail = Member & {
   payments: Payment[];
+  totalPaid?: number;
+  outstandingAmount?: number;
+  lastPaymentDate?: string | null;
+  lastPaymentAmount?: number | null;
 };
 
 export type Payment = {
@@ -37,6 +44,7 @@ export type Payment = {
   paymentMode: PaymentMode;
   referenceNumber: string | null;
   notes: string | null;
+  receiptNumber?: string | null;
   memberId: string;
   member?: {
     id: string;
@@ -70,6 +78,7 @@ export type ApiResponse<T> = {
 export type MessageResponse = {
   success: boolean;
   message: string;
+  softDeleted?: boolean;
 };
 
 export type DashboardSummary = {
@@ -80,10 +89,14 @@ export type DashboardSummary = {
   outstandingMembers: number;
   outstandingAmount: number;
   activeMembers: number;
+  todayPaymentCount?: number;
+  monthlyPaymentCount?: number;
 };
 
 export type CollectionReport = {
   period: string;
+  from?: string;
+  to?: string;
   totalAmount: number;
   totalCount: number;
   byPaymentMode: {
@@ -96,11 +109,13 @@ export type CollectionReport = {
     amount: number;
     paymentDate: string;
     paymentMode: PaymentMode;
+    referenceNumber?: string | null;
     member: {
       id: string;
       name: string;
       mobile: string;
       memberType: MemberType;
+      category?: { id: string; name: string };
     };
   }[];
 };
@@ -148,6 +163,7 @@ export type OutstandingReportRow = {
   memberType: MemberType;
   category: { id: string; name: string };
   totalPaymentsEver: number;
+  outstandingAmount?: number;
   lastPayment: {
     amount: number;
     paymentDate: string;
@@ -161,6 +177,8 @@ export type MemberListParams = {
   status?: MemberStatus | "";
   page?: number;
   limit?: number;
+  sort?: string;
+  includeDeleted?: boolean;
 };
 
 export type PaymentListParams = {

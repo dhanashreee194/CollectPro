@@ -17,20 +17,29 @@ export const getDashboardSummary = async () => {
     totalMembers,
     totalGuests,
     activeMembers,
-    outstandingMembers,
+    outstandingMembersList,
     todayAgg,
     monthAgg,
     recentPayments,
     recentMembers,
   ] = await Promise.all([
-    prisma.member.count({ where: { memberType: "MEMBER" } }),
-    prisma.member.count({ where: { memberType: "GUEST" } }),
-    prisma.member.count({ where: { status: "ACTIVE" } }),
-    prisma.member.count({
+    prisma.member.count({ where: { memberType: "MEMBER", deletedAt: null } }),
+    prisma.member.count({ where: { memberType: "GUEST", deletedAt: null } }),
+    prisma.member.count({ where: { status: "ACTIVE", deletedAt: null } }),
+    prisma.member.findMany({
       where: {
         status: "ACTIVE",
+        deletedAt: null,
         payments: {
           none: { paymentDate: { gte: monthStart } },
+        },
+      },
+      select: {
+        id: true,
+        payments: {
+          select: { amount: true },
+          orderBy: { paymentDate: "desc" },
+          take: 1,
         },
       },
     }),
@@ -54,6 +63,7 @@ export const getDashboardSummary = async () => {
       },
     }),
     prisma.member.findMany({
+      where: { deletedAt: null },
       take: 5,
       orderBy: { createdAt: "desc" },
       include: {
@@ -62,13 +72,19 @@ export const getDashboardSummary = async () => {
     }),
   ]);
 
+  const outstandingAmount = outstandingMembersList.reduce((sum, member) => {
+    const last = member.payments[0];
+    return sum + (last ? Number(last.amount) : 0);
+  }, 0);
+
   return {
     success: true,
     summary: {
       totalMembers,
       totalGuests,
       activeMembers,
-      outstandingMembers,
+      outstandingMembers: outstandingMembersList.length,
+      outstandingAmount,
       todayCollection: Number(todayAgg._sum.amount ?? 0),
       todayPaymentCount: todayAgg._count,
       monthlyCollection: Number(monthAgg._sum.amount ?? 0),
@@ -89,6 +105,7 @@ export const getDashboardSummary = async () => {
       joiningDate: member.joiningDate,
       status: member.status,
       category: member.category,
+      createdAt: member.createdAt,
     })),
   };
 };
