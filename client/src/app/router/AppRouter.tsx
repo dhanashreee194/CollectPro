@@ -6,6 +6,7 @@ import DashboardPage from "../../features/dashboard/DashboardPage";
 import MembersPage from "../../features/members/MembersPage";
 import PaymentsPage from "../../features/payments/PaymentsPage";
 import ReportsPage from "../../features/reports/ReportsPage";
+import SettingsPage from "../../features/settings/SettingsPage";
 import AppLayout from "../../components/layout/AppLayout";
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -17,18 +18,6 @@ const queryClient = new QueryClient({
     },
   },
 });
-
-function ComingSoon({ title }: { title: string }) {
-  return (
-    <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
-      <p className="text-sm font-medium text-emerald-600">Coming next</p>
-      <h2 className="mt-2 text-2xl font-bold text-slate-900">{title}</h2>
-      <p className="mt-2 text-sm text-slate-500">
-        This module will be added in a later phase.
-      </p>
-    </div>
-  );
-}
 
 export default function AppRouter() {
   return (
@@ -45,7 +34,7 @@ export default function AppRouter() {
                 <Route path="/members" element={<MembersPage />} />
                 <Route path="/payments" element={<PaymentsPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
-                <Route path="/settings" element={<ComingSoon title="Settings" />} />
+                <Route path="/settings" element={<SettingsPage />} />
               </Route>
             </Route>
 
