@@ -6,6 +6,7 @@ import categoryRoutes from "./routes/category.routes";
 import dashboardRoutes from "./routes/dashboard.routes";
 import memberRoutes from "./routes/member.routes";
 import paymentRoutes from "./routes/payment.routes";
+import reportRoutes from "./routes/report.routes";
 import {
   errorHandler,
   notFoundHandler,
@@ -32,6 +33,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/members", memberRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/reports", reportRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 
 app.use(notFoundHandler);
