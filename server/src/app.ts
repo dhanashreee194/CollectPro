@@ -2,7 +2,9 @@ import express from "express";
 import cors from "cors";
 
 import authRoutes from "./routes/auth.routes";
+import categoryRoutes from "./routes/category.routes";
 import dashboardRoutes from "./routes/dashboard.routes";
+import memberRoutes from "./routes/member.routes";
 import {
   errorHandler,
   notFoundHandler,
@@ -26,6 +28,8 @@ app.get("/", (_req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/categories", categoryRoutes);
+app.use("/api/members", memberRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 
 app.use(notFoundHandler);

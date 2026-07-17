@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "../../features/auth/AuthContext";
 import LoginPage from "../../features/auth/LoginPage";
 import DashboardPage from "../../features/dashboard/DashboardPage";
+import MembersPage from "../../features/members/MembersPage";
 import AppLayout from "../../components/layout/AppLayout";
 import ProtectedRoute from "./ProtectedRoute";
 
@@ -39,7 +40,7 @@ export default function AppRouter() {
             <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
                 <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/members" element={<ComingSoon title="Members" />} />
+                <Route path="/members" element={<MembersPage />} />
                 <Route path="/payments" element={<ComingSoon title="Payments" />} />
                 <Route path="/reports" element={<ComingSoon title="Reports" />} />
                 <Route path="/settings" element={<ComingSoon title="Settings" />} />
