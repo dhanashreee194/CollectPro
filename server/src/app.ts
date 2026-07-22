@@ -53,16 +53,26 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-app.get("/", (_req, res) => {
-  res.json({
-    success: true,
-    data: {
-      app: "CollectPro API",
-      status: "Running",
-      env: env.nodeEnv,
-    },
+// Serve the Vite client build when CLIENT_DIST is set, or in production if dist exists.
+const clientDistPath = process.env.CLIENT_DIST
+  ? path.resolve(process.cwd(), process.env.CLIENT_DIST)
+  : path.resolve(process.cwd(), "../client/dist");
+const serveClient =
+  fs.existsSync(path.join(clientDistPath, "index.html")) &&
+  (Boolean(process.env.CLIENT_DIST) || env.isProd);
+
+if (!serveClient) {
+  app.get("/", (_req, res) => {
+    res.json({
+      success: true,
+      data: {
+        app: "CollectPro API",
+        status: "Running",
+        env: env.nodeEnv,
+      },
+    });
   });
-});
+}
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
@@ -78,18 +88,15 @@ app.use("/api/backup", backupRoutes);
 app.use("/api/reminders", reminderRoutes);
 app.use("/api/receipts", receiptRoutes);
 
-// Optional: serve the Vite production build when CLIENT_DIST is set.
-const clientDist = process.env.CLIENT_DIST
-  ? path.resolve(process.cwd(), process.env.CLIENT_DIST)
-  : path.resolve(process.cwd(), "../client/dist");
-if (env.isProd && fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist));
+// Optional: serve the Vite production build in production when dist exists.
+if (serveClient) {
+  app.use(express.static(clientDistPath));
   app.use((req, res, next) => {
     if (req.method !== "GET" && req.method !== "HEAD") return next();
     if (req.path.startsWith("/api") || req.path.startsWith("/uploads")) {
       return next();
     }
-    res.sendFile(path.join(clientDist, "index.html"), (err) => {
+    res.sendFile(path.join(clientDistPath, "index.html"), (err) => {
       if (err) next(err);
     });
   });

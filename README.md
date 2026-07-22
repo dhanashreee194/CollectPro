@@ -94,6 +94,45 @@ cd client && npm run build && npm run preview
 
 For a single-container deploy, use the root `Dockerfile` (runs migrations then starts the API). Serve the Vite `client/dist` behind nginx or mount it from Express as needed.
 
+## Free hosting (Netlify + Render + Neon)
+
+Netlify hosts the React SPA. Render runs the Express API. Neon provides free Postgres.
+
+### 1. Neon database
+
+1. Create a project at [neon.tech](https://neon.tech)
+2. Copy the connection string (`DATABASE_URL`)
+
+### 2. Render API
+
+1. Connect this GitHub repo in [render.com](https://render.com)
+2. Use Blueprint from [`render.yaml`](render.yaml) (service `collectpro-api`, root `server`)
+3. Set environment variables:
+   - `DATABASE_URL` — Neon URL
+   - `CORS_ORIGIN` — your Netlify URL (e.g. `https://collectpro.netlify.app`)
+   - `JWT_SECRET` — long random string (or use Render generate)
+   - `NODE_ENV=production`
+4. After first deploy, open Render Shell and seed:
+
+```bash
+npx prisma db seed
+```
+
+API health: `https://<service>.onrender.com/api/health`
+
+### 3. Netlify SPA
+
+1. Connect the same repo in [netlify.com](https://netlify.com)
+2. Build settings are in [`netlify.toml`](netlify.toml) (`base=client`)
+3. Set env var:
+   - `VITE_API_URL=https://<service>.onrender.com/api`
+4. Deploy, then update Render `CORS_ORIGIN` to the Netlify URL if you created the site after the API
+
+### Notes
+
+- Render free tier sleeps after idle; first request may take 30–60s
+- Local `uploads/` on Render is ephemeral — avatars may not persist across restarts
+
 ## Project structure
 
 ```

@@ -256,7 +256,7 @@ export default function MembersPage() {
     {
       key: "category",
       header: "Category",
-      render: (row) => row.category.name,
+      render: (row) => row.category?.name ?? "—",
     },
     {
       key: "memberType",

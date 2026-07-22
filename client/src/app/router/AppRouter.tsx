@@ -1,16 +1,16 @@
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "../../features/auth/AuthContext";
 import LoginPage from "../../features/auth/LoginPage";
 import DashboardPage from "../../features/dashboard/DashboardPage";
+import MembersPage from "../../features/members/MembersPage";
 import AppLayout from "../../components/layout/AppLayout";
 import ProtectedRoute from "./ProtectedRoute";
 import PermissionRoute from "./PermissionRoute";
-import { PageSkeleton } from "../../components/ui/Skeleton";
+import { LazyPage } from "./LazyPage";
 import NotFoundPage from "../../features/errors/NotFoundPage";
 
-const MembersPage = lazy(() => import("../../features/members/MembersPage"));
 const MemberProfilePage = lazy(
   () => import("../../features/members/MemberProfilePage")
 );
@@ -34,10 +34,6 @@ const queryClient = new QueryClient({
   },
 });
 
-function LazyPage({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<PageSkeleton />}>{children}</Suspense>;
-}
-
 export default function AppRouter() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -50,14 +46,7 @@ export default function AppRouter() {
             <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
                 <Route path="/dashboard" element={<DashboardPage />} />
-                <Route
-                  path="/members"
-                  element={
-                    <LazyPage>
-                      <MembersPage />
-                    </LazyPage>
-                  }
-                />
+                <Route path="/members" element={<MembersPage />} />
                 <Route
                   path="/members/:id"
                   element={
