@@ -6,6 +6,7 @@ type SearchBoxProps = {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  label?: string;
   className?: string;
 };
 
@@ -13,18 +14,29 @@ export function SearchBox({
   value,
   onChange,
   placeholder = "Search...",
+  label,
   className,
 }: SearchBoxProps) {
   return (
-    <div className={cn("relative", className)}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-900"
-      />
+    <div className={cn("space-y-1.5", className)}>
+      {label && (
+        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+          {label}
+        </label>
+      )}
+      <div className="relative flex h-11 items-center">
+        <Search
+          aria-hidden
+          className="pointer-events-none absolute left-3.5 h-4 w-4 shrink-0 text-slate-400"
+        />
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          aria-label={label || placeholder}
+          className="h-full w-full rounded-xl border border-slate-300 bg-white py-0 pl-10 pr-3.5 text-sm leading-normal text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+        />
+      </div>
     </div>
   );
 }

@@ -373,8 +373,9 @@ export default function MembersPage() {
           <QueryErrorState onRetry={() => void refetch()} />
         ) : (
           <>
-            <div className="mb-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="mb-5 grid items-end gap-3 md:grid-cols-2 xl:grid-cols-4">
               <SearchBox
+                label="Search"
                 value={search}
                 onChange={(v) => {
                   setSearch(v);
@@ -383,6 +384,7 @@ export default function MembersPage() {
                 placeholder="Search by name or mobile..."
               />
               <Select
+                label="Type"
                 aria-label="Filter by member type"
                 options={[{ label: "All types", value: "" }, ...memberTypeOptions]}
                 value={memberType}
@@ -392,6 +394,7 @@ export default function MembersPage() {
                 }}
               />
               <Select
+                label="Category"
                 aria-label="Filter by category"
                 options={[
                   { label: "All categories", value: "" },
@@ -404,6 +407,7 @@ export default function MembersPage() {
                 }}
               />
               <Select
+                label="Status"
                 aria-label="Filter by status"
                 options={[{ label: "All statuses", value: "" }, ...statusOptions]}
                 value={status}
