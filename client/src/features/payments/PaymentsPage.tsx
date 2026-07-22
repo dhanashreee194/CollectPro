@@ -352,8 +352,9 @@ export default function PaymentsPage() {
           <QueryErrorState onRetry={() => void refetch()} />
         ) : (
           <>
-            <div className="mb-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            <div className="mb-5 grid items-end gap-3 md:grid-cols-2 xl:grid-cols-4">
               <SearchBox
+                label="Search"
                 value={search}
                 onChange={(v) => {
                   setSearch(v);
@@ -362,6 +363,7 @@ export default function PaymentsPage() {
                 placeholder="Search by member name or mobile..."
               />
               <Select
+                label="Payment mode"
                 aria-label="Filter by payment mode"
                 options={[
                   { label: "All modes", value: "" },

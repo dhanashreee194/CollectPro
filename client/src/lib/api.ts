@@ -2,7 +2,8 @@ import axios from "axios";
 import { authStorage } from "./auth-storage";
 
 const api = axios.create({
-  // Prefer Vite proxy (`/api`) in development; override with VITE_API_URL in production.
+  // Dev: Vite proxies `/api` → localhost:5001. Prod (Netlify): `/api` proxies to Render.
+  // Do not bake localhost into client/.env — it breaks production deploys.
   baseURL: import.meta.env.VITE_API_URL || "/api",
   headers: {
     "Content-Type": "application/json",
