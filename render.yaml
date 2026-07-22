@@ -15,7 +15,7 @@ services:
       - key: JWT_EXPIRES_IN
         value: 7d
       - key: CORS_ORIGIN
-        sync: false
+        value: https://collectpro-velocity.netlify.app
       - key: DATABASE_URL
         sync: false
       - key: LOG_LEVEL
