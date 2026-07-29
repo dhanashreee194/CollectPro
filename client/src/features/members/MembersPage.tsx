@@ -40,10 +40,7 @@ const memberSchema = z.object({
   address: z.string().optional(),
   notes: z.string().optional(),
   status: z.enum(["ACTIVE", "INACTIVE"]),
-  amount: z.preprocess(
-    (val) => (typeof val === "number" && Number.isNaN(val) ? undefined : val),
-    z.number().positive("Amount must be greater than zero").optional()
-  ),
+  amount: z.number().positive("Amount must be greater than zero").optional(),
   paymentDate: z.string().optional(),
   paymentMode: z.enum(["CASH", "UPI", "CARD", "CHEQUE"]).optional(),
   referenceNumber: z.string().optional(),
@@ -582,7 +579,15 @@ export default function MembersPage() {
                 step="0.01"
                 min="0"
                 error={errors.amount?.message}
-                {...register("amount", { valueAsNumber: true })}
+                {...register("amount", {
+                  setValueAs: (value) => {
+                    if (value === "" || value === null || value === undefined) {
+                      return undefined;
+                    }
+                    const parsed = Number(value);
+                    return Number.isNaN(parsed) ? undefined : parsed;
+                  },
+                })}
               />
               <Input
                 label="Payment Date"
