@@ -20,11 +20,12 @@ import {
   useRestoreMember,
   useUpdateMember,
 } from "../../hooks/useMembers";
+import { useCreatePayment } from "../../hooks/usePayments";
 import { useCategories } from "../../hooks/useCategories";
 import { can } from "../../lib/permissions";
 import { useAuth } from "../auth/AuthContext";
 import { formatDate, getApiErrorMessage } from "../../lib/utils";
-import type { Member, MemberStatus, MemberType } from "../../types";
+import type { Member, MemberStatus, MemberType, PaymentMode } from "../../types";
 
 const memberSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -39,6 +40,13 @@ const memberSchema = z.object({
   address: z.string().optional(),
   notes: z.string().optional(),
   status: z.enum(["ACTIVE", "INACTIVE"]),
+  amount: z.preprocess(
+    (val) => (typeof val === "number" && Number.isNaN(val) ? undefined : val),
+    z.number().positive("Amount must be greater than zero").optional()
+  ),
+  paymentDate: z.string().optional(),
+  paymentMode: z.enum(["CASH", "UPI", "CARD", "CHEQUE"]).optional(),
+  referenceNumber: z.string().optional(),
 });
 
 type MemberFormValues = z.infer<typeof memberSchema>;
@@ -51,6 +59,13 @@ const memberTypeOptions = [
 const statusOptions = [
   { label: "Active", value: "ACTIVE" },
   { label: "Inactive", value: "INACTIVE" },
+];
+
+const paymentModeOptions: { label: string; value: PaymentMode }[] = [
+  { label: "Cash", value: "CASH" },
+  { label: "UPI", value: "UPI" },
+  { label: "Card", value: "CARD" },
+  { label: "Cheque", value: "CHEQUE" },
 ];
 
 function statusVariant(status: MemberStatus) {
@@ -107,6 +122,7 @@ export default function MembersPage() {
   const { data, isLoading, isError, refetch } = useMembers(filters);
   const { data: categories = [] } = useCategories(true);
   const createMember = useCreateMember();
+  const createPayment = useCreatePayment();
   const updateMember = useUpdateMember();
   const deleteMember = useDeleteMember();
   const restoreMember = useRestoreMember();
@@ -130,6 +146,10 @@ export default function MembersPage() {
       address: "",
       notes: "",
       status: "ACTIVE",
+      amount: undefined,
+      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentMode: "CASH",
+      referenceNumber: "",
     },
   });
 
@@ -144,6 +164,10 @@ export default function MembersPage() {
         address: editMember.address ?? "",
         notes: editMember.notes ?? "",
         status: editMember.status,
+        amount: undefined,
+        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentMode: "CASH",
+        referenceNumber: "",
       });
     } else if (isFormOpen) {
       reset({
@@ -155,6 +179,10 @@ export default function MembersPage() {
         address: "",
         notes: "",
         status: "ACTIVE",
+        amount: undefined,
+        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentMode: "CASH",
+        referenceNumber: "",
       });
     }
   }, [editMember, isFormOpen, categories, reset]);
@@ -196,7 +224,12 @@ export default function MembersPage() {
     setFormError(null);
     try {
       const payload = {
-        ...values,
+        name: values.name,
+        mobile: values.mobile,
+        categoryId: values.categoryId,
+        memberType: values.memberType,
+        joiningDate: values.joiningDate,
+        status: values.status,
         address: values.address || undefined,
         notes: values.notes || undefined,
       };
@@ -204,8 +237,19 @@ export default function MembersPage() {
         await updateMember.mutateAsync({ id: editMember.id, payload });
         toast.success("Member updated successfully");
       } else {
-        await createMember.mutateAsync(payload);
-        toast.success("Member created successfully");
+        const member = await createMember.mutateAsync(payload);
+        if (values.amount && values.amount > 0) {
+          await createPayment.mutateAsync({
+            memberId: member.id,
+            amount: values.amount,
+            paymentDate: values.paymentDate || values.joiningDate,
+            paymentMode: values.paymentMode ?? "CASH",
+            referenceNumber: values.referenceNumber || undefined,
+          });
+          toast.success("Member created and payment recorded");
+        } else {
+          toast.success("Member created successfully");
+        }
       }
       closeForm();
     } catch (error) {
@@ -452,7 +496,11 @@ export default function MembersPage() {
               Cancel
             </Button>
             <Button
-              loading={createMember.isPending || updateMember.isPending}
+              loading={
+                createMember.isPending ||
+                updateMember.isPending ||
+                createPayment.isPending
+              }
               onClick={() => void onSubmit()}
             >
               {editMember ? "Save Changes" : "Create Member"}
@@ -516,6 +564,42 @@ export default function MembersPage() {
           <div className="sm:col-span-2">
             <Input label="Address" {...register("address")} />
           </div>
+
+          {!editMember && (
+            <>
+              <div className="sm:col-span-2 border-t border-slate-200 pt-4">
+                <p className="text-sm font-medium text-slate-700">
+                  Initial Payment{" "}
+                  <span className="font-normal text-slate-400">(optional)</span>
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Record a payment while adding this member.
+                </p>
+              </div>
+              <Input
+                label="Amount (INR)"
+                type="number"
+                step="0.01"
+                min="0"
+                error={errors.amount?.message}
+                {...register("amount", { valueAsNumber: true })}
+              />
+              <Input
+                label="Payment Date"
+                type="date"
+                error={errors.paymentDate?.message}
+                {...register("paymentDate")}
+              />
+              <Select
+                label="Payment Mode"
+                options={paymentModeOptions}
+                error={errors.paymentMode?.message}
+                {...register("paymentMode")}
+              />
+              <Input label="Reference Number" {...register("referenceNumber")} />
+            </>
+          )}
+
           <div className="sm:col-span-2">
             <label className="block text-sm font-medium text-slate-700">Notes</label>
             <textarea
