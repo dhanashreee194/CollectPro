@@ -40,9 +40,40 @@ export function exportExcel(
   headers: string[],
   rows: (string | number)[][]
 ) {
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  exportExcelWorkbook(filename, [{ name: sheetName, headers, rows }]);
+}
+
+export type ExcelSheet = {
+  name: string;
+  headers: string[];
+  rows: (string | number | boolean | null | undefined)[][];
+};
+
+/** Multi-sheet workbook. Cell values are written as-is (no currency/date reformatting). */
+export function exportExcelWorkbook(filename: string, sheets: ExcelSheet[]) {
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName.slice(0, 31));
+  const usedNames = new Set<string>();
+
+  for (const sheet of sheets) {
+    let name = sheet.name.slice(0, 31) || "Sheet";
+    let suffix = 1;
+    while (usedNames.has(name)) {
+      const base = sheet.name.slice(0, Math.max(1, 31 - String(suffix).length - 1));
+      name = `${base}_${suffix}`;
+      suffix += 1;
+    }
+    usedNames.add(name);
+
+    const normalized = sheet.rows.map((row) =>
+      row.map((cell) => {
+        if (cell === null || cell === undefined) return "";
+        return cell;
+      })
+    );
+    const worksheet = XLSX.utils.aoa_to_sheet([sheet.headers, ...normalized]);
+    XLSX.utils.book_append_sheet(workbook, worksheet, name);
+  }
+
   XLSX.writeFile(
     workbook,
     filename.endsWith(".xlsx") ? filename : `${filename}.xlsx`

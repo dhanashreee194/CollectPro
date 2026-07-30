@@ -20,7 +20,13 @@ import {
   useReportCharts,
   useReportSummary,
 } from "../../hooks/useReports";
-import { exportCsv, exportExcel, exportPdf } from "../../lib/export";
+import {
+  exportCsv,
+  exportExcel,
+  exportExcelWorkbook,
+  exportPdf,
+  type ExcelSheet,
+} from "../../lib/export";
 import { formatCurrency, formatDate } from "../../lib/utils";
 import type { ReportFilterParams } from "../../services/report.service";
 import type {
@@ -216,16 +222,33 @@ export default function ReportsPage() {
     },
   ];
 
+  const filterLabel = useMemo(() => {
+    const parts = [
+      period === "custom" && from && to ? `${from}_to_${to}` : period,
+      categoryId
+        ? categories.find((c) => c.id === categoryId)?.name ?? "category"
+        : null,
+      memberType || null,
+      paymentMode || null,
+    ].filter(Boolean);
+    return parts.join("_");
+  }, [period, from, to, categoryId, categories, memberType, paymentMode]);
+
+  const assertExportReady = () => {
+    if (!enabled) {
+      toast.error("Select a valid custom date range first");
+      return false;
+    }
+    return true;
+  };
+
   const exportRows = (
     title: string,
     headers: string[],
     rows: (string | number)[][],
     format: "csv" | "excel" | "pdf"
   ) => {
-    if (!enabled) {
-      toast.error("Select a valid custom date range first");
-      return;
-    }
+    if (!assertExportReady()) return;
     try {
       if (format === "csv") exportCsv(title, headers, rows);
       if (format === "excel") exportExcel(title, title, headers, rows);
@@ -236,41 +259,228 @@ export default function ReportsPage() {
     }
   };
 
-  const exportMemberWise = (format: "csv" | "excel" | "pdf") => {
-    exportRows(
-      "member-wise-collection",
-      ["Name", "Mobile", "Category", "Payments", "Total Paid", "Last Payment"],
-      memberWise.map((r) => [
-        r.name,
-        r.mobile,
-        r.category.name,
-        r.paymentCount,
-        r.totalPaid,
-        r.lastPaymentDate ? formatDate(r.lastPaymentDate) : "",
-      ]),
-      format
-    );
-  };
+  const memberWiseRows = () =>
+    memberWise.map((r) => [
+      r.name,
+      r.mobile,
+      r.category.name,
+      r.paymentCount,
+      r.totalPaid,
+      r.lastPaymentDate ?? "",
+    ]);
 
-  const exportOutstanding = (format: "csv" | "excel" | "pdf") => {
-    const rows = (
-      selectedOutstanding.length
-        ? outstanding.filter((r) => selectedOutstanding.includes(r.id))
-        : outstanding
+  const guestRows = () =>
+    guestReport.map((r) => [
+      r.name,
+      r.mobile,
+      r.category.name,
+      r.joiningDate ?? "",
+      r.paymentCount,
+      r.totalPaid,
+    ]);
+
+  const categoryRows = () =>
+    categoryWise.map((r) => [
+      r.name,
+      r.memberCount,
+      r.paymentCount,
+      r.totalCollection,
+      r.isActive ? "Active" : "Inactive",
+    ]);
+
+  const outstandingRows = () =>
+    (selectedOutstanding.length
+      ? outstanding.filter((r) => selectedOutstanding.includes(r.id))
+      : outstanding
     ).map((r) => [
       r.name,
       r.mobile,
       r.memberType,
       r.category.name,
       r.outstandingAmount ?? 0,
-      r.lastPayment ? formatDate(r.lastPayment.paymentDate) : "Never",
+      r.totalPaymentsEver,
+      r.lastPayment?.amount ?? "",
+      r.lastPayment?.paymentDate ?? "",
     ]);
+
+  const paymentRows = () =>
+    (collections?.payments ?? []).map((p) => [
+      p.paymentDate ?? "",
+      p.member?.name ?? "",
+      p.member?.mobile ?? "",
+      p.member?.memberType ?? "",
+      p.member?.category?.name ?? "",
+      p.amount,
+      p.paymentMode,
+      p.referenceNumber ?? "",
+    ]);
+
+  const exportMemberWise = (format: "csv" | "excel" | "pdf") => {
     exportRows(
-      "outstanding-report",
-      ["Name", "Mobile", "Type", "Category", "Outstanding", "Last Payment"],
-      rows,
+      `member-wise-collection_${filterLabel}`,
+      ["Name", "Mobile", "Category", "Payments", "Total Paid", "Last Payment"],
+      memberWiseRows(),
       format
     );
+  };
+
+  const exportGuest = (format: "csv" | "excel" | "pdf") => {
+    exportRows(
+      `guest-collection_${filterLabel}`,
+      ["Name", "Mobile", "Category", "Joining Date", "Payments", "Total Paid"],
+      guestRows(),
+      format
+    );
+  };
+
+  const exportCategory = (format: "csv" | "excel" | "pdf") => {
+    exportRows(
+      `category-collection_${filterLabel}`,
+      ["Category", "Members", "Payments", "Collection", "Status"],
+      categoryRows(),
+      format
+    );
+  };
+
+  const exportOutstanding = (format: "csv" | "excel" | "pdf") => {
+    exportRows(
+      `outstanding-report_${filterLabel}`,
+      [
+        "Name",
+        "Mobile",
+        "Type",
+        "Category",
+        "Outstanding",
+        "Payments Ever",
+        "Last Payment Amount",
+        "Last Payment Date",
+      ],
+      outstandingRows(),
+      format
+    );
+  };
+
+  const exportPayments = (format: "csv" | "excel" | "pdf") => {
+    exportRows(
+      `payments_${filterLabel}`,
+      [
+        "Payment Date",
+        "Member",
+        "Mobile",
+        "Type",
+        "Category",
+        "Amount",
+        "Mode",
+        "Reference",
+      ],
+      paymentRows(),
+      format
+    );
+  };
+
+  const downloadAllReportsExcel = () => {
+    if (!assertExportReady()) return;
+    try {
+      const sheets: ExcelSheet[] = [
+        {
+          name: "Summary",
+          headers: ["Metric", "Value"],
+          rows: [
+            ["Period", period === "custom" ? `${from} to ${to}` : period ?? ""],
+            ["Category filter", categoryId
+              ? categories.find((c) => c.id === categoryId)?.name ?? categoryId
+              : "All"],
+            ["Member type filter", memberType || "All"],
+            ["Payment mode filter", paymentMode || "All"],
+            ["Today collection", summary?.todayCollection ?? 0],
+            ["Today payments", summary?.todayCount ?? 0],
+            ["Yesterday collection", summary?.yesterdayCollection ?? 0],
+            ["Yesterday payments", summary?.yesterdayCount ?? 0],
+            ["Weekly collection", summary?.weeklyCollection ?? 0],
+            ["Weekly payments", summary?.weeklyCount ?? 0],
+            ["Monthly collection", summary?.monthlyCollection ?? 0],
+            ["Monthly payments", summary?.monthlyCount ?? 0],
+            ["Yearly collection", summary?.yearlyCollection ?? 0],
+            ["Yearly payments", summary?.yearlyCount ?? 0],
+            ["Outstanding members", summary?.outstandingMembersOnly ?? 0],
+            ["Outstanding guests", summary?.outstandingGuests ?? 0],
+            ["Outstanding amount", summary?.outstandingAmount ?? 0],
+            ["Exported at", new Date().toISOString()],
+          ],
+        },
+        {
+          name: "By_Payment_Mode",
+          headers: ["Payment Mode", "Amount", "Count"],
+          rows: (collections?.byPaymentMode ?? []).map((m) => [
+            m.paymentMode,
+            m.amount,
+            m.count,
+          ]),
+        },
+        {
+          name: "Payments",
+          headers: [
+            "Payment Date",
+            "Member",
+            "Mobile",
+            "Type",
+            "Category",
+            "Amount",
+            "Mode",
+            "Reference",
+          ],
+          rows: paymentRows(),
+        },
+        {
+          name: "Member_Wise",
+          headers: [
+            "Name",
+            "Mobile",
+            "Category",
+            "Payments",
+            "Total Paid",
+            "Last Payment",
+          ],
+          rows: memberWiseRows(),
+        },
+        {
+          name: "Guest_Wise",
+          headers: [
+            "Name",
+            "Mobile",
+            "Category",
+            "Joining Date",
+            "Payments",
+            "Total Paid",
+          ],
+          rows: guestRows(),
+        },
+        {
+          name: "Category_Wise",
+          headers: ["Category", "Members", "Payments", "Collection", "Status"],
+          rows: categoryRows(),
+        },
+        {
+          name: "Outstanding",
+          headers: [
+            "Name",
+            "Mobile",
+            "Type",
+            "Category",
+            "Outstanding",
+            "Payments Ever",
+            "Last Payment Amount",
+            "Last Payment Date",
+          ],
+          rows: outstandingRows(),
+        },
+      ];
+
+      exportExcelWorkbook(`collectpro-reports_${filterLabel}`, sheets);
+      toast.success("Downloaded all reports (Excel)");
+    } catch {
+      toast.error("Export failed");
+    }
   };
 
   if (loading && !summary) {
@@ -298,15 +508,43 @@ export default function ReportsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => exportMemberWise("csv")}>
+          <Button size="sm" onClick={downloadAllReportsExcel}>
+            <FileSpreadsheet className="h-4 w-4" />
+            Download All Reports
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              tab === "outstanding"
+                ? exportOutstanding("csv")
+                : exportMemberWise("csv")
+            }
+          >
             <Download className="h-4 w-4" />
             CSV
           </Button>
-          <Button variant="outline" size="sm" onClick={() => exportMemberWise("excel")}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              tab === "outstanding"
+                ? exportOutstanding("excel")
+                : exportMemberWise("excel")
+            }
+          >
             <FileSpreadsheet className="h-4 w-4" />
             Excel
           </Button>
-          <Button variant="outline" size="sm" onClick={() => exportMemberWise("pdf")}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              tab === "outstanding"
+                ? exportOutstanding("pdf")
+                : exportMemberWise("pdf")
+            }
+          >
             <FileText className="h-4 w-4" />
             PDF
           </Button>
@@ -465,7 +703,29 @@ export default function ReportsPage() {
             ))}
           </div>
 
-          <Card title="Member-wise Collection">
+          <Card
+            title="Member-wise Collection"
+            action={
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportMemberWise("excel")}
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportMemberWise("csv")}
+                >
+                  <Download className="h-4 w-4" />
+                  CSV
+                </Button>
+              </div>
+            }
+          >
             <DataTable
               columns={memberColumns}
               data={memberWise}
@@ -476,7 +736,29 @@ export default function ReportsPage() {
             />
           </Card>
 
-          <Card title="Guest Collection">
+          <Card
+            title="Guest Collection"
+            action={
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportGuest("excel")}
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportGuest("csv")}
+                >
+                  <Download className="h-4 w-4" />
+                  CSV
+                </Button>
+              </div>
+            }
+          >
             <DataTable
               columns={guestColumns}
               data={guestReport}
@@ -487,13 +769,96 @@ export default function ReportsPage() {
             />
           </Card>
 
-          <Card title="Business Category Collection">
+          <Card
+            title="Business Category Collection"
+            action={
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportCategory("excel")}
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportCategory("csv")}
+                >
+                  <Download className="h-4 w-4" />
+                  CSV
+                </Button>
+              </div>
+            }
+          >
             <DataTable
               columns={categoryColumns}
               data={categoryWise}
               loading={categoryLoading}
               rowKey={(r) => r.id}
               emptyTitle="No category collections"
+            />
+          </Card>
+
+          <Card
+            title="Payment Transactions"
+            action={
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportPayments("excel")}
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportPayments("csv")}
+                >
+                  <Download className="h-4 w-4" />
+                  CSV
+                </Button>
+              </div>
+            }
+          >
+            <DataTable
+              columns={[
+                {
+                  key: "paymentDate",
+                  header: "Date",
+                  render: (r) => formatDate(r.paymentDate),
+                },
+                {
+                  key: "member",
+                  header: "Member",
+                  searchable: true,
+                  searchValue: (r) => r.member?.name ?? "",
+                  render: (r) => r.member?.name ?? "—",
+                },
+                {
+                  key: "mobile",
+                  header: "Mobile",
+                  render: (r) => r.member?.mobile ?? "—",
+                },
+                {
+                  key: "amount",
+                  header: "Amount",
+                  render: (r) => formatCurrency(r.amount),
+                },
+                {
+                  key: "paymentMode",
+                  header: "Mode",
+                  render: (r) => r.paymentMode,
+                },
+              ]}
+              data={collections?.payments ?? []}
+              loading={collectionsLoading}
+              rowKey={(r) => r.id}
+              enableColumnSearch
+              emptyTitle="No payments in this period"
             />
           </Card>
         </div>
@@ -526,9 +891,26 @@ export default function ReportsPage() {
                 <Button
                   variant="outline"
                   size="sm"
+                  onClick={() => exportOutstanding("excel")}
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Excel
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={() => exportOutstanding("csv")}
                 >
-                  Export Selected / All
+                  <Download className="h-4 w-4" />
+                  CSV
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => exportOutstanding("pdf")}
+                >
+                  <FileText className="h-4 w-4" />
+                  PDF
                 </Button>
               </div>
             }
